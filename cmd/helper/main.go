@@ -30,6 +30,7 @@ import (
 	"github.com/OWNER/mikrotik-proxy-helper/internal/portpool"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/results"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/subscriptionstore"
+	"github.com/OWNER/mikrotik-proxy-helper/internal/manualprofile"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/subscription"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/testengine"
 )
@@ -81,6 +82,7 @@ type Config struct {
 
 type App struct {
 	subscriptions *subscriptionstore.Store
+	manualProfiles *manualprofile.Store
 	mu       sync.RWMutex
 	ctx      context.Context
 	cfg      Config
@@ -171,6 +173,7 @@ func run() error {
 	if err != nil { return err }
 	app := &App{ctx: ctx, cfg: cfg, state: State{Mode: "manual-health", Health: Health{Status: "unknown"}}, lastTests: make(map[string]model.TestResult), events: events.New()}
 	app.subscriptions = subscriptionstore.New(filepath.Join(cfg.DataDir, "subscriptions.json"))
+	app.manualProfiles = manualprofile.New(filepath.Join(cfg.DataDir, "manual-profile-notes.json"))
 	app.results = results.New(filepath.Join(cfg.DataDir, "test-results.json"), 20)
 	if err := app.results.Load(); err != nil { log.Printf("test results load: %v", err) }
 	for id, result := range restoreLastTests(app.results.Snapshot()) { app.lastTests[id] = result }
@@ -193,6 +196,7 @@ func run() error {
 	mux.HandleFunc("/api/refresh", app.auth(app.handleRefresh))
 	mux.HandleFunc("/api/subscription-metadata", app.auth(app.handleSubscriptionMetadata))
 	mux.HandleFunc("/api/subscription-report", app.auth(app.handleSubscriptionReport))
+	mux.HandleFunc("/api/manual-profile-notes", app.auth(app.handleManualProfileNotes))
 	mux.HandleFunc("/api/select", app.auth(app.handleSelect))
 	mux.HandleFunc("/api/activate", app.auth(app.handleActivate))
 	mux.HandleFunc("/api/mode", app.auth(app.handleMode))
@@ -945,4 +949,40 @@ func (a *App) handleSubscriptionReport(w http.ResponseWriter, r *http.Request) {
  }
  w.Header().Set("Content-Type","application/json; charset=utf-8")
  _=json.NewEncoder(w).Encode(subscription.InspectContent(body))
+}
+
+
+// handleManualProfileNotes manages descriptive local records only.
+func (a *App) handleManualProfileNotes(w http.ResponseWriter, r *http.Request) {
+ w.Header().Set("Cache-Control","no-store")
+ if a.cfg.AuthPassword=="" || a.manualProfiles==nil {
+  http.Error(w,"authenticated storage required",http.StatusForbidden);return
+ }
+ switch r.Method {
+ case http.MethodGet:
+  records,err:=a.manualProfiles.Load()
+  if err!=nil {http.Error(w,"notes unavailable",http.StatusInternalServerError);return}
+  w.Header().Set("Content-Type","application/json; charset=utf-8")
+  _=json.NewEncoder(w).Encode(map[string]any{"ok":true,"records":records})
+ case http.MethodPut:
+  if r.Header.Get("X-Helper-Metadata")!="1" || r.Header.Get("Content-Type")!="application/json" {
+   http.Error(w,"invalid request headers",http.StatusUnsupportedMediaType);return
+  }
+  r.Body=http.MaxBytesReader(w,r.Body,manualprofile.MaxBytes)
+  defer r.Body.Close()
+  decoder:=json.NewDecoder(r.Body)
+  decoder.DisallowUnknownFields()
+  var records []manualprofile.Record
+  if err:=decoder.Decode(&records);err!=nil||records==nil {
+   http.Error(w,"invalid notes",http.StatusBadRequest);return
+  }
+  var extra any
+  if decoder.Decode(&extra)!=io.EOF {http.Error(w,"invalid trailing content",http.StatusBadRequest);return}
+  if err:=a.manualProfiles.Save(records);err!=nil {http.Error(w,"notes could not be saved",http.StatusBadRequest);return}
+  w.Header().Set("Content-Type","application/json; charset=utf-8")
+  _=json.NewEncoder(w).Encode(map[string]any{"ok":true,"count":len(records)})
+ default:
+  w.Header().Set("Allow","GET, PUT")
+  http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
+ }
 }
