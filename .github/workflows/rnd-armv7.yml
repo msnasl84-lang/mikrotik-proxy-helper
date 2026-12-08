@@ -1,0 +1,43 @@
+name: RND ARMv7 build
+on:
+  push:
+    branches: ['rnd/universal-proxy-v2']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arm:
+    if: github.ref == 'refs/heads/rnd/universal-proxy-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOOS: linux
+      GOARCH: arm
+      GOARM: '7'
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go build ./...
+      - run: |
+          mkdir -p /tmp/rnd-arm
+          go build -trimpath -o /tmp/rnd-arm/helper ./cmd/helper
+          for pkg in controlplane coreadapter subscription; do
+            go test -c -o "/tmp/rnd-arm/$pkg.test" "./internal/$pkg"
+          done
+          file /tmp/rnd-arm/*
+          readelf -h /tmp/rnd-arm/helper
+          sha256sum /tmp/rnd-arm/*
+          du -h /tmp/rnd-arm/*
+      - name: Execute ARMv7 tests under emulation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+          for pkg in controlplane coreadapter subscription; do
+            qemu-arm -cpu cortex-a15 "/tmp/rnd-arm/$pkg.test" -test.v
+          done
