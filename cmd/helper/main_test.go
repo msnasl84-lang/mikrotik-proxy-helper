@@ -125,3 +125,20 @@ func TestEventStreamClosesWhenAppStops(t *testing.T) {
 		t.Fatal("SSE stream did not close when app stopped")
 	}
 }
+
+
+func TestPageDisplayControlsPresent(t *testing.T) {
+ for _, id := range []string{"helperVersion", "statusUpdated", "statusFreshness", "logFilter", "logCount", "profileSearch", "profileSupport", "profileHealth", "profileSort", "profileSortDirection", "resetProfileFilters", "rememberTableView", "tablePreferenceStatus"} {
+  if count := strings.Count(page, "id=\""+id+"\""); count != 1 {
+   t.Errorf("display control %q occurs %d times; want exactly one", id, count)
+  }
+ }
+}
+
+func TestPageDisplayPreferencesScope(t *testing.T) {
+ for _, required := range []string{"helper.ui.table.v1", "allowed.includes(prefs[id])", "localStorage.removeItem(tablePreferenceKey)", "maxLogEntries=500", "maxLogMessageLength=2048", "logEntries.shift()"} {
+  if !strings.Contains(page, required) {
+   t.Errorf("missing display safeguard %q", required)
+  }
+ }
+}
