@@ -811,6 +811,39 @@ func (a *App) handleSubscriptionMetadata(w http.ResponseWriter, r *http.Request)
   names := make([]string, 0, len(entries))
   for _, entry := range entries { names = append(names, entry.Name) }
   _ = json.NewEncoder(w).Encode(map[string]any{"ok":true, "names":names})
+ case http.MethodPost:
+  if r.Header.Get("X-Helper-Metadata") != "1" || r.Header.Get("Content-Type") != "application/json" {
+   http.Error(w,"invalid request headers",http.StatusUnsupportedMediaType); return
+  }
+  r.Body=http.MaxBytesReader(w,r.Body,16384)
+  defer r.Body.Close()
+  decoder:=json.NewDecoder(r.Body)
+  decoder.DisallowUnknownFields()
+  var input struct {
+   Action string `json:"action"`
+   PreviousName string `json:"previous_name"`
+   Name string `json:"name"`
+   URL string `json:"url"`
+  }
+  if err:=decoder.Decode(&input);err!=nil { http.Error(w,"invalid metadata",http.StatusBadRequest);return }
+  var extra any
+  if decoder.Decode(&extra)!=io.EOF { http.Error(w,"invalid trailing content",http.StatusBadRequest);return }
+  var err error
+  switch input.Action {
+  case "add":
+   if input.PreviousName!="" { http.Error(w,"invalid add request",http.StatusBadRequest);return }
+   err=a.subscriptions.Add(subscriptionstore.Entry{Name:input.Name,URL:input.URL})
+  case "edit":
+   if strings.TrimSpace(input.PreviousName)=="" { http.Error(w,"missing record name",http.StatusBadRequest);return }
+   err=a.subscriptions.Edit(input.PreviousName,input.Name,input.URL)
+  case "delete":
+   if strings.TrimSpace(input.PreviousName)=="" || input.Name!="" || input.URL!="" { http.Error(w,"invalid delete request",http.StatusBadRequest);return }
+   err=a.subscriptions.Delete(input.PreviousName)
+  default:
+   http.Error(w,"invalid action",http.StatusBadRequest);return
+  }
+  if err!=nil { http.Error(w,"metadata could not be changed",http.StatusBadRequest);return }
+  _=json.NewEncoder(w).Encode(map[string]any{"ok":true})
  case http.MethodPut:
   // Require a non-simple request header to prevent cross-origin form submissions.
   if r.Header.Get("X-Helper-Metadata") != "1" || r.Header.Get("Content-Type") != "application/json" {
@@ -833,7 +866,7 @@ func (a *App) handleSubscriptionMetadata(w http.ResponseWriter, r *http.Request)
   }
   _ = json.NewEncoder(w).Encode(map[string]any{"ok":true,"count":len(entries)})
  default:
-  w.Header().Set("Allow","GET, PUT")
+  w.Header().Set("Allow","GET, PUT, POST")
   http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
  }
 }
