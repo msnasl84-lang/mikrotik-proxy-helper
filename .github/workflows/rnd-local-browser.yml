@@ -15,7 +15,7 @@ permissions:
 jobs:
   browser:
     if: github.ref == 'refs/heads/rnd/universal-proxy-v2'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
