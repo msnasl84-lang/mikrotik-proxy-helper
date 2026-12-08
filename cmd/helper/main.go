@@ -29,6 +29,7 @@ import (
 	"github.com/OWNER/mikrotik-proxy-helper/internal/events"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/portpool"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/results"
+	"github.com/OWNER/mikrotik-proxy-helper/internal/subscriptionstore"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/testengine"
 )
 
@@ -78,6 +79,7 @@ type Config struct {
 }
 
 type App struct {
+	subscriptions *subscriptionstore.Store
 	mu       sync.RWMutex
 	ctx      context.Context
 	cfg      Config
@@ -167,6 +169,7 @@ func run() error {
 	ports, err := portpool.New(envInt("TEST_PORT_MIN", 12000), envInt("TEST_PORT_MAX", 12031))
 	if err != nil { return err }
 	app := &App{ctx: ctx, cfg: cfg, state: State{Mode: "manual-health", Health: Health{Status: "unknown"}}, lastTests: make(map[string]model.TestResult), events: events.New()}
+	app.subscriptions = subscriptionstore.New(filepath.Join(cfg.DataDir, "subscriptions.json"))
 	app.results = results.New(filepath.Join(cfg.DataDir, "test-results.json"), 20)
 	if err := app.results.Load(); err != nil { log.Printf("test results load: %v", err) }
 	for id, result := range restoreLastTests(app.results.Snapshot()) { app.lastTests[id] = result }
@@ -187,6 +190,7 @@ func run() error {
 	mux.HandleFunc("/", app.auth(app.handleIndex))
 	mux.HandleFunc("/api/status", app.auth(app.handleStatus))
 	mux.HandleFunc("/api/refresh", app.auth(app.handleRefresh))
+	mux.HandleFunc("/api/subscription-metadata", app.auth(app.handleSubscriptionMetadata))
 	mux.HandleFunc("/api/select", app.auth(app.handleSelect))
 	mux.HandleFunc("/api/activate", app.auth(app.handleActivate))
 	mux.HandleFunc("/api/mode", app.auth(app.handleMode))
@@ -743,4 +747,48 @@ func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" { http.NotFound(w,r); return }
 	w.Header().Set("Content-Type","text/html; charset=utf-8")
 	_, _ = io.WriteString(w,page)
+}
+
+
+// handleSubscriptionMetadata manages local records only. It never fetches a URL
+// or modifies the existing runtime subscription or router configuration.
+func (a *App) handleSubscriptionMetadata(w http.ResponseWriter, r *http.Request) {
+ w.Header().Set("Cache-Control", "no-store")
+ w.Header().Set("Content-Type", "application/json; charset=utf-8")
+ if a.cfg.AuthPassword == "" || a.subscriptions == nil {
+  http.Error(w, "metadata management requires authentication and storage", http.StatusForbidden)
+  return
+ }
+ switch r.Method {
+ case http.MethodGet:
+  entries, err := a.subscriptions.Load()
+  if err != nil { http.Error(w, "metadata unavailable", http.StatusInternalServerError); return }
+  names := make([]string, 0, len(entries))
+  for _, entry := range entries { names = append(names, entry.Name) }
+  _ = json.NewEncoder(w).Encode(map[string]any{"ok":true, "names":names})
+ case http.MethodPut:
+  // Require a non-simple request header to prevent cross-origin form submissions.
+  if r.Header.Get("X-Helper-Metadata") != "1" || r.Header.Get("Content-Type") != "application/json" {
+   http.Error(w, "invalid request headers", http.StatusUnsupportedMediaType); return
+  }
+  r.Body = http.MaxBytesReader(w, r.Body, 262144)
+  defer r.Body.Close()
+  decoder := json.NewDecoder(r.Body)
+  decoder.DisallowUnknownFields()
+  var entries []subscriptionstore.Entry
+  if err := decoder.Decode(&entries); err != nil || entries == nil {
+   http.Error(w, "invalid metadata", http.StatusBadRequest); return
+  }
+  var extra any
+  if decoder.Decode(&extra) != io.EOF {
+   http.Error(w, "invalid trailing content", http.StatusBadRequest); return
+  }
+  if err := a.subscriptions.Save(entries); err != nil {
+   http.Error(w, "metadata could not be saved", http.StatusBadRequest); return
+  }
+  _ = json.NewEncoder(w).Encode(map[string]any{"ok":true,"count":len(entries)})
+ default:
+  w.Header().Set("Allow","GET, PUT")
+  http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
+ }
 }
