@@ -1,0 +1,40 @@
+name: RND local metadata browser
+on:
+  push:
+    branches: ['rnd/universal-proxy-v2']
+    paths:
+      - '.github/workflows/rnd-local-browser.yml'
+      - 'cmd/helper/**'
+      - 'internal/manualprofile/**'
+      - 'internal/subscriptionstore/**'
+      - 'internal/subscription/**'
+      - 'go.mod'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/rnd/universal-proxy-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/local-browser" --no-save --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/local-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Execute local metadata browser test
+        env:
+          RND_LOCAL_BROWSER_TEST: '1'
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/local-browser/node_modules"
+          go test -count=1 -v -run '^TestLocalMetadataBrowser$' ./cmd/helper
