@@ -26,6 +26,10 @@ func New(path string) *Store { return &Store{path:path} }
 func (s *Store) Load() ([]Entry,error) {
  s.mu.Lock()
  defer s.mu.Unlock()
+ return s.loadLocked()
+}
+
+func (s *Store) loadLocked() ([]Entry,error) {
  b,err:=os.ReadFile(s.path)
  if errors.Is(err,os.ErrNotExist) { return []Entry{},nil }
  if err!=nil { return nil,err }
@@ -38,6 +42,10 @@ func (s *Store) Load() ([]Entry,error) {
 func (s *Store) Save(entries []Entry) error {
  s.mu.Lock()
  defer s.mu.Unlock()
+ return s.saveLocked(entries)
+}
+
+func (s *Store) saveLocked(entries []Entry) error {
  if len(entries)>64 { return errors.New("too many entries") }
  names:=make(map[string]bool)
  for _,e:=range entries {
@@ -57,4 +65,43 @@ func (s *Store) Save(entries []Entry) error {
  if err=f.Sync();err!=nil { f.Close();return err }
  if err=f.Close();err!=nil { return err }
  return os.Rename(f.Name(),s.path)
+}
+
+
+// Add, Edit and Delete update one local record under the same lock as Save.
+// Edit retains the stored URL when replacementURL is empty.
+func (s *Store) Add(entry Entry) error {
+ s.mu.Lock()
+ defer s.mu.Unlock()
+ entries,err:=s.loadLocked()
+ if err!=nil { return err }
+ return s.saveLocked(append(entries,entry))
+}
+
+func (s *Store) Edit(previousName, name, replacementURL string) error {
+ s.mu.Lock()
+ defer s.mu.Unlock()
+ entries,err:=s.loadLocked()
+ if err!=nil { return err }
+ for i,e:=range entries {
+  if strings.EqualFold(strings.TrimSpace(e.Name),strings.TrimSpace(previousName)) {
+   entries[i].Name=name
+   if replacementURL!="" { entries[i].URL=replacementURL }
+   return s.saveLocked(entries)
+  }
+ }
+ return errors.New("record not found")
+}
+
+func (s *Store) Delete(name string) error {
+ s.mu.Lock()
+ defer s.mu.Unlock()
+ entries,err:=s.loadLocked()
+ if err!=nil { return err }
+ for i,e:=range entries {
+  if strings.EqualFold(strings.TrimSpace(e.Name),strings.TrimSpace(name)) {
+   return s.saveLocked(append(entries[:i],entries[i+1:]...))
+  }
+ }
+ return errors.New("record not found")
 }
