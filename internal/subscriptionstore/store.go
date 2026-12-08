@@ -51,6 +51,7 @@ func (s *Store) saveLocked(entries []Entry) error {
  for _,e:=range entries {
   name:=strings.TrimSpace(e.Name)
   if name==""||len(name)>128||len(e.URL)>4096||strings.TrimSpace(e.URL)=="" { return errors.New("invalid metadata") }
+  if err:=ValidateURL(e.URL);err!=nil { return err }
   key:=strings.ToLower(name)
   if names[key] { return errors.New("duplicate name") }
   names[key]=true
