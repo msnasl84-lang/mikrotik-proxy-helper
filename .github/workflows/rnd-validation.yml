@@ -1,0 +1,23 @@
+name: RND isolated validation
+on:
+  push:
+    branches: ['rnd/universal-proxy-v2']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.ref == 'refs/heads/rnd/universal-proxy-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test -count=1 -v ./...
+      - run: go test -race -count=1 ./internal/controlplane ./internal/coreadapter ./internal/subscription
+      - run: go vet ./...
