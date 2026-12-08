@@ -11,7 +11,7 @@ import (
 )
 
 func TestTCPExchange(t *testing.T){
- q:=[]byte{1,2,1,0,0,0,0,0,0,0,0,0}
+ q:=testQuestion()
  for _,bad:=range []bool{false,true}{
  c:=Client{Timeout:time.Second,AllowPlain:true,Dial:func(_ context.Context,network,address string)(net.Conn,error){
   if network!="tcp"||address!="192.0.2.1:53"{t.Error("unexpected destination")}
@@ -29,12 +29,12 @@ func TestTCPExchange(t *testing.T){
   return a,nil
  }}
  r,err:=c.Exchange(context.Background(),Endpoint{Transport:TCP,IP:netip.MustParseAddr("192.0.2.1"),Port:53},q)
- if bad {if err==nil{t.Fatal("mismatched response accepted")}}else if err!=nil||len(r)!=12{t.Fatal("TCP exchange failed",err)}
+ if bad {if err==nil{t.Fatal("mismatched response accepted")}}else if err!=nil||len(r)!=len(q){t.Fatal("TCP exchange failed",err)}
  }
 }
 
 func TestNoImplicitDNSDial(t *testing.T){
- q:=make([]byte,12)
+ q:=testQuestion()
  calls:=0
  c:=Client{Timeout:time.Second,Dial:func(context.Context,string,string)(net.Conn,error){calls++;return nil,nil}}
  for _,e:=range []Endpoint{

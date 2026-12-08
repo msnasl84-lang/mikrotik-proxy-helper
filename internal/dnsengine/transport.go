@@ -38,6 +38,8 @@ type Client struct {
 
 func (c Client) Exchange(ctx context.Context,e Endpoint,query []byte)([]byte,error){
  if c.Dial==nil||c.Timeout<=0||!e.IP.IsValid()||e.IP.Zone()!=""||e.IP.IsUnspecified()||e.IP.IsMulticast()||e.Port==0||len(query)<12||len(query)>65535||query[2]&128!=0{return nil,errors.New("invalid DNS exchange")}
+ if _,err:=inspect(query);err!=nil{return nil,err}
+ if query[2]&120!=0{return nil,errors.New("standard DNS query required")}
  if (e.Transport==TCP||e.Transport==UDP)&&!c.AllowPlain{return nil,errors.New("plain DNS disabled")}
  ctx,cancel:=context.WithTimeout(ctx,c.Timeout)
  defer cancel()
@@ -52,9 +54,7 @@ func (c Client) Exchange(ctx context.Context,e Endpoint,query []byte)([]byte,err
  default:return nil,errors.New("unsupported DNS transport")
  }
  if err!=nil{return nil,err}
- if len(response)<12||!bytes.Equal(query[:2],response[:2])||response[2]&128==0||response[2]&120!=query[2]&120{return nil,errors.New("DNS response mismatch")}
- if response[2]&2!=0{return nil,errors.New("truncated DNS response")}
- // Full question/record validation and DNSSEC are separate integrity gates.
+ if err:=ValidateResponse(query,response);err!=nil{return nil,err}
  return response,nil
 }
 
