@@ -695,8 +695,10 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 const logBox=document.getElementById('log');
 const logEntries=[];const maxLogEntries=500;const maxLogMessageLength=2048;
 function renderLog(){const filter=document.getElementById('logFilter').value;const visible=logEntries.filter(e=>filter==='all'||filter===e.kind);logBox.textContent=visible.map(e=>e.text).join('\n');logBox.scrollTop=logBox.scrollHeight;text('logCount',visible.length+' / '+logEntries.length+' entries')}
+let logRenderPending=false;
+function scheduleLogRender(){if(logRenderPending)return;logRenderPending=true;requestAnimationFrame(()=>{logRenderPending=false;renderLog()})}
 document.getElementById('logFilter').onchange=renderLog;
-function line(message,kind='info'){const t=new Date().toLocaleTimeString();kind=kind==='ok'||kind==='bad'?kind:'info';const mark=kind==='ok'?'OK':kind==='bad'?'ERROR':'INFO';const value=String(message);logEntries.push({kind,text:'['+t+'] ['+mark+'] '+value.slice(0,maxLogMessageLength)+(value.length>maxLogMessageLength?'…':'')});if(logEntries.length>maxLogEntries)logEntries.shift();renderLog()}
+function line(message,kind='info'){const t=new Date().toLocaleTimeString();kind=kind==='ok'||kind==='bad'?kind:'info';const mark=kind==='ok'?'OK':kind==='bad'?'ERROR':'INFO';const value=String(message);logEntries.push({kind,text:'['+t+'] ['+mark+'] '+value.slice(0,maxLogMessageLength)+(value.length>maxLogMessageLength?'…':'')});if(logEntries.length>maxLogEntries)logEntries.shift();scheduleLogRender()}
 function text(id,value){document.getElementById(id).textContent=value}
 function healthClass(status){return status==='healthy'?'ok':status==='unhealthy'?'bad':'warn'}
 function failureDetails(details){if(!details)return '';const code=details.error_code||'';const message=details.error_message||details.error||'';if(code&&message)return code+': '+message;return message||code}
@@ -715,7 +717,8 @@ function saveTablePreferences(){const status=document.getElementById('tablePrefe
 function restoreTablePreferences(){try{const raw=localStorage.getItem(tablePreferenceKey);if(!raw)return;const prefs=JSON.parse(raw);if(!prefs||typeof prefs!=='object'||Array.isArray(prefs))return;for(const [id,allowed] of Object.entries(tablePreferenceFields)){if(allowed.includes(prefs[id]))document.getElementById(id).value=prefs[id]}document.getElementById('rememberTableView').checked=true;text('tablePreferenceStatus','Saved on this browser')}catch{text('tablePreferenceStatus','Saved preferences unavailable')}}
 restoreTablePreferences();document.getElementById('rememberTableView').addEventListener('change',saveTablePreferences);
 function refreshProfileView(){if(profileView)renderProfiles(...profileView)}
-document.getElementById('profileSearch').addEventListener('input',refreshProfileView);
+let profileSearchTimer;
+document.getElementById('profileSearch').addEventListener('input',()=>{clearTimeout(profileSearchTimer);profileSearchTimer=setTimeout(refreshProfileView,150)});
 for(const id of Object.keys(tablePreferenceFields))document.getElementById(id).addEventListener('change',()=>{saveTablePreferences();refreshProfileView()});
 document.getElementById('resetProfileFilters').onclick=()=>{document.getElementById('profileSearch').value='';document.getElementById('profileSupport').value='all';document.getElementById('profileHealth').value='all';document.getElementById('profileSort').value='original';document.getElementById('profileSortDirection').value='asc';saveTablePreferences();refreshProfileView()};
 function sortProfileRows(rows,lastTests,key,direction){if(key==='original')return rows;const sign=direction==='desc'?-1:1;const value=p=>{const r=lastTests[p.id];switch(key){case 'name':return p.name||null;case 'protocol':return p.scheme?p.scheme+'/'+(p.type||'raw'):null;case 'country':return r&&r.exit_country?countryName(r.exit_country):null;case 'health':return r&&r.status?r.status:null;case 'latency':return r&&r.status==='healthy'&&Number.isFinite(r.ttfb_ms)&&r.ttfb_ms>0?r.ttfb_ms:null;default:return null}};return rows.map(p=>({p,v:value(p)})).sort((a,b)=>{if(a.v===null||b.v===null)return a.v===b.v?0:a.v===null?1:-1;return sign*(typeof a.v==='number'?a.v-b.v:String(a.v).localeCompare(String(b.v),undefined,{numeric:true,sensitivity:'base'}))}).map(x=>x.p)}
