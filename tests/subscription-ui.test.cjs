@@ -163,3 +163,99 @@ test('offline report rejects oversized UTF-8 input before request',async()=>{
  assert.match(f.get('offlineReportStatus').textContent,/2 MiB/);
  assert.equal(f.get('offlineReportResult').hidden,true);
 });
+
+
+// Execute the manual notes panel script with a minimal DOM and synthetic API.
+function notesFixture(initialFailure=false) {
+ const start=source.indexOf('const manualNotesForm=');
+ const end=source.indexOf('const offlineReportForm=',start);
+ assert.ok(start>=0&&end>start);
+ const ids=new Map(),calls=[];
+ class Element {
+  constructor(tag='div'){this.tag=tag;this.children=[];this.value='';this.textContent='';this.disabled=false}
+  setAttribute(){}
+  append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n)}}
+  appendChild(n){this.append(n)}
+  replaceChildren(){this.children=[]}
+  remove(){this.parent.children=this.parent.children.filter(n=>n!==this)}
+  querySelectorAll(selector){const tags=selector.split(',').map(s=>s.trim());return this.children.flatMap(n=>[...(tags.includes(n.tag)?[n]:[]),...n.querySelectorAll(selector)])}
+  querySelector(selector){return this.querySelectorAll(selector)[0]}
+ }
+ const document={getElementById(id){if(!ids.has(id))ids.set(id,new Element());return ids.get(id)},createElement:tag=>new Element(tag)};
+ let records=[{name:'Original',description:'Synthetic note'}],fail=initialFailure,confirmed=true;
+ const fetch=async(url,options)=>{
+  assert.equal(url,'/api/manual-profile-notes');
+  assert.equal(options.cache,'no-store');
+  calls.push({url,options});
+  if(fail)return {ok:false,status:400};
+  if(options.method==='PUT'){
+   assert.equal(options.headers['Content-Type'],'application/json');
+   assert.equal(options.headers['X-Helper-Metadata'],'1');
+   records=JSON.parse(options.body);
+   return {ok:true,json:async()=>({ok:true,count:records.length})};
+  }
+  return {ok:true,json:async()=>({ok:true,records:JSON.parse(JSON.stringify(records))})};
+ };
+ vm.runInContext(source.slice(start,end),vm.createContext({document,fetch,TextEncoder,confirm:()=>confirmed}));
+ const get=id=>document.getElementById(id);
+ return {get,calls,records:()=>records,settle:()=>new Promise(resolve=>setImmediate(resolve)),submit:()=>get('manualNotesForm').onsubmit({preventDefault(){}}),setFail:v=>fail=v,setConfirm:v=>confirmed=v};
+}
+
+test('manual notes load, add, edit, remove and save local descriptions',async()=>{
+ const f=notesFixture();await f.settle();
+ const rows=f.get('manualNotesRows');
+ assert.equal(rows.children[0].children[0].value,'Original');
+ assert.equal(f.get('manualNotesSave').disabled,false);
+ f.get('manualNotesAdd').onclick();
+ const draft=rows.children[1];
+ draft.children[0].value='Second';draft.children[1].value='یادداشت آزمایشی';
+ draft.children[1].oninput();
+ rows.children[0].children[0].value='Edited';
+ rows.children[0].children[0].oninput();
+ await f.submit();
+ assert.deepEqual(f.records(),[{name:'Edited',description:'Synthetic note'},{name:'Second',description:'یادداشت آزمایشی'}]);
+ rows.children[0].children[2].onclick();await f.submit();
+ assert.deepEqual(f.records(),[{name:'Second',description:'یادداشت آزمایشی'}]);
+ f.get('manualNotesReload').onclick();await f.settle();
+ assert.equal(rows.children.length,1);
+ assert.equal(rows.children[0].children[0].value,'Second');
+});
+
+test('manual notes rejects duplicate names and oversized UTF-8 descriptions',async()=>{
+ const f=notesFixture();await f.settle();
+ const rows=f.get('manualNotesRows');
+ f.get('manualNotesAdd').onclick();
+ const draft=rows.children[1];
+ draft.children[0].value=' original ';
+ await f.submit();
+ assert.equal(f.calls.length,1);
+ assert.match(f.get('manualNotesStatus').textContent,/Invalid or duplicate/);
+ draft.children[0].value='Second';draft.children[1].value='é'.repeat(513);
+ await f.submit();
+ assert.equal(f.calls.length,1);
+});
+
+test('manual notes retains unsaved edits on cancellation and request failure',async()=>{
+ const f=notesFixture();await f.settle();
+ const row=f.get('manualNotesRows').children[0];
+ row.children[0].value='Unsaved';row.children[0].oninput();
+ f.setConfirm(false);
+ f.get('manualNotesReload').onclick();await f.settle();await f.submit();
+ assert.equal(f.calls.length,1);
+ assert.equal(row.children[0].value,'Unsaved');
+ f.setConfirm(true);f.setFail(true);await f.submit();
+ assert.match(f.get('manualNotesStatus').textContent,/HTTP 400/);
+ assert.equal(row.children[0].value,'Unsaved');
+ assert.equal(f.get('manualNotesSave').disabled,false);
+ assert.equal(f.records()[0].name,'Original');
+});
+
+test('manual notes cannot overwrite records after initial load failure',async()=>{
+ const f=notesFixture(true);await f.settle();
+ assert.equal(f.get('manualNotesSave').disabled,true);
+ assert.equal(f.get('manualNotesAdd').disabled,true);
+ await f.submit();assert.equal(f.calls.length,1);
+ f.setFail(false);f.get('manualNotesReload').onclick();await f.settle();
+ assert.equal(f.get('manualNotesSave').disabled,false);
+ assert.equal(f.get('manualNotesRows').children.length,1);
+});
