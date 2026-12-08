@@ -35,7 +35,7 @@ import (
 	"github.com/OWNER/mikrotik-proxy-helper/internal/testengine"
 )
 
-const version = "0.3.0-dev.11"
+const version = "0.3.0-dev.12"
 
 type Profile = model.Profile
 
