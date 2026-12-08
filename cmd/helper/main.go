@@ -30,6 +30,7 @@ import (
 	"github.com/OWNER/mikrotik-proxy-helper/internal/portpool"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/results"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/subscriptionstore"
+	"github.com/OWNER/mikrotik-proxy-helper/internal/subscription"
 	"github.com/OWNER/mikrotik-proxy-helper/internal/testengine"
 )
 
@@ -191,6 +192,7 @@ func run() error {
 	mux.HandleFunc("/api/status", app.auth(app.handleStatus))
 	mux.HandleFunc("/api/refresh", app.auth(app.handleRefresh))
 	mux.HandleFunc("/api/subscription-metadata", app.auth(app.handleSubscriptionMetadata))
+	mux.HandleFunc("/api/subscription-report", app.auth(app.handleSubscriptionReport))
 	mux.HandleFunc("/api/select", app.auth(app.handleSelect))
 	mux.HandleFunc("/api/activate", app.auth(app.handleActivate))
 	mux.HandleFunc("/api/mode", app.auth(app.handleMode))
@@ -889,4 +891,26 @@ func (a *App) handleSubscriptionMetadata(w http.ResponseWriter, r *http.Request)
   w.Header().Set("Allow","GET, PUT, POST")
   http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
  }
+}
+
+
+// handleSubscriptionReport returns aggregate offline parser classifications.
+// It does not persist the supplied text or use it for network requests.
+func (a *App) handleSubscriptionReport(w http.ResponseWriter, r *http.Request) {
+ w.Header().Set("Cache-Control","no-store")
+ if a.cfg.AuthPassword=="" {http.Error(w,"authentication required",http.StatusForbidden);return}
+ if r.Method!=http.MethodPost {w.Header().Set("Allow","POST");http.Error(w,"method not allowed",http.StatusMethodNotAllowed);return}
+ if r.Header.Get("X-Helper-Metadata")!="1" || r.Header.Get("Content-Type")!="text/plain" {
+  http.Error(w,"invalid request headers",http.StatusUnsupportedMediaType);return
+ }
+ r.Body=http.MaxBytesReader(w,r.Body,subscription.MaxBytes)
+ defer r.Body.Close()
+ body,err:=io.ReadAll(r.Body)
+ if err!=nil {
+  var limit *http.MaxBytesError
+  if errors.As(err,&limit) {http.Error(w,"input too large",http.StatusRequestEntityTooLarge);return}
+  http.Error(w,"invalid input",http.StatusBadRequest);return
+ }
+ w.Header().Set("Content-Type","application/json; charset=utf-8")
+ _=json.NewEncoder(w).Encode(subscription.InspectContent(body))
 }
