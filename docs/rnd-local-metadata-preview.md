@@ -38,3 +38,16 @@ Status: source baseline validated in CI; no new release archive or hardware acce
 - Keep production installation and operational network changes outside this preview's scope.
 
 This document does not authorize a deployment or certify a release.
+
+## Stage 1.37 — packaging preflight (review only)
+
+- Validated application revision: 05f4166f156bbe001e4ddf93f532ddac74e5abf7, version 0.3.0-dev.12.
+- CI: [ARMv7](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48169446088), [validation](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48169445595), [benchmark](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48169445800) all passed.
+- The existing artifact workflow records the source commit, archive checksum and image inspection metadata. This review did not execute it.
+- Its image architecture assertion checks linux/arm, not the ARM variant explicitly. Variant evidence remains an acceptance requirement.
+- The Dockerfile specifies a non-root runtime user; writable mounted data-directory ownership still requires isolated runtime verification.
+- Base images are specified by tags rather than immutable digests; the external dependency is selected by tag. Fully reproducible build provenance is not established.
+- The artifact workflow runs Go tests; it does not itself run the simulated JavaScript tests. Their successful CI result is separate evidence for the validated revision.
+- No new archive, archive checksum, image inspection result or real browser acceptance evidence exists for this revision yet.
+
+Preflight conclusion: source-level checks passed; archive and runtime acceptance remain open. No deployment or build is authorized by this review.
