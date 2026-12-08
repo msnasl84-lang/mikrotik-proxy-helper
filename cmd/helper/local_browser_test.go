@@ -1,0 +1,83 @@
+package main
+
+import (
+ "context"
+ "net/http"
+ "net/http/httptest"
+ "os"
+ "os/exec"
+ "path/filepath"
+ "testing"
+ "time"
+
+ "github.com/OWNER/mikrotik-proxy-helper/internal/manualprofile"
+ "github.com/OWNER/mikrotik-proxy-helper/internal/subscriptionstore"
+)
+
+// This harness serves only local metadata handlers, not the application's
+// operational startup, health loop, or connection management routes.
+func TestLocalMetadataBrowser(t *testing.T) {
+ if os.Getenv("RND_LOCAL_BROWSER_TEST") != "1" {
+  t.Skip("opt-in browser test requires Node and Playwright Chromium")
+ }
+ dir := t.TempDir()
+ app := &App{
+  cfg: Config{AuthUser:"test", AuthPassword:"synthetic-password"},
+  subscriptions: subscriptionstore.New(filepath.Join(dir,"subscriptions.json")),
+  manualProfiles: manualprofile.New(filepath.Join(dir,"notes.json")),
+ }
+ mux := http.NewServeMux()
+ mux.HandleFunc("/", app.auth(app.handleIndex))
+ mux.HandleFunc("/api/subscription-metadata", app.auth(app.handleSubscriptionMetadata))
+ mux.HandleFunc("/api/subscription-report", app.auth(app.handleSubscriptionReport))
+ mux.HandleFunc("/api/manual-profile-notes", app.auth(app.handleManualProfileNotes))
+ server := httptest.NewServer(mux)
+ defer server.Close()
+ ctx,cancel := context.WithTimeout(context.Background(),90*time.Second)
+ defer cancel()
+ cmd := exec.CommandContext(ctx,"node","-e",localBrowserScript,server.URL)
+ output,err := cmd.CombinedOutput()
+ if err != nil { t.Fatalf("browser test failed: %v\n%s",err,output) }
+ t.Log(string(output))
+}
+
+const localBrowserScript = `
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const origin = process.argv[1];
+(async()=>{
+ const browser = await chromium.launch({headless:true});
+ try {
+  const context = await browser.newContext({
+   httpCredentials:{username:'test',password:'synthetic-password'},
+   serviceWorkers:'block'
+  });
+  await context.route('**/*', route => {
+   if(new URL(route.request().url()).origin!==origin) return route.abort();
+   return route.continue();
+  });
+  const page = await context.newPage();
+  page.on('dialog', d=>d.accept());
+  const response = await page.goto(origin);
+  assert.equal(response.status(),200);
+  await page.locator('#manualNotesAdd').click();
+  const row = page.locator('#manualNotesRows > div').last();
+  await row.locator('input').fill('Browser sample');
+  await row.locator('textarea').fill('Synthetic description');
+  await page.locator('#manualNotesSave').click();
+  await page.waitForFunction(()=>document.querySelector('#manualNotesStatus').textContent==='1 note(s) saved');
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('#manualNotesRows input')?.value==='Browser sample');
+  assert.equal(await page.locator('#manualNotesRows textarea').inputValue(),'Synthetic description');
+  await page.locator('#offlineReportInput').fill('not a link');
+  await page.locator('#offlineReportRun').click();
+  await page.waitForFunction(()=>document.querySelector('#offlineReportStatus').textContent==='Document rejected by parser.');
+  assert.equal(await page.locator('#offlineReportInvalid').textContent(),'1');
+  await page.locator('#manualNotesRows button').click();
+  await page.locator('#manualNotesSave').click();
+  await page.waitForFunction(()=>document.querySelector('#manualNotesStatus').textContent==='0 note(s) saved');
+  await context.close();
+  console.log('Local notes save/reload/delete and offline rejection browser checks passed');
+ } finally { await browser.close(); }
+})().catch(err=>{console.error(err);process.exitCode=1});
+`
