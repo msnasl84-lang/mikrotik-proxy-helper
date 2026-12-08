@@ -91,3 +91,75 @@ test('failed save retains draft and displays error',async()=>{
  assert.equal(draft.children[0].value,'Rejected');
  assert.equal(f.records.size,1);
 });
+
+
+// Exercise the report panel's actual JavaScript against a synthetic API.
+function reportFixture(response) {
+ const start=source.indexOf("const offlineReportForm=");
+ const end=source.indexOf("</script></body></html>",start);
+ assert.ok(start>=0 && end>start);
+ const ids=new Map(),calls=[];
+ const document={getElementById(id){
+  if(!ids.has(id))ids.set(id,{value:'',textContent:'',hidden:true,disabled:false});
+  return ids.get(id);
+ }};
+ const get=id=>document.getElementById(id);
+ vm.runInContext(source.slice(start,end),vm.createContext({
+  document,TextEncoder,
+  fetch:async(url,options)=>{calls.push({url,options});return response}
+ }));
+ return {get,calls,submit:()=>get('offlineReportForm').onsubmit({preventDefault(){}})};
+}
+
+test('offline report renders counts and clears synthetic input',async()=>{
+ const f=reportFixture({ok:true,json:async()=>({invalid:0,basic_structure:2,needs_review:1,unknown_protocol:3})});
+ f.get('offlineReportInput').value='synthetic sample';
+ await f.submit();
+ assert.equal(f.calls.length,1);
+ const {url,options}=f.calls[0];
+ assert.equal(url,'/api/subscription-report');
+ assert.equal(options.method,'POST');
+ assert.equal(options.cache,'no-store');
+ assert.equal(options.headers['Content-Type'],'text/plain');
+ assert.equal(options.headers['X-Helper-Metadata'],'1');
+ assert.equal(options.body,'synthetic sample');
+ for(const [id,value] of [['Invalid','0'],['Basic','2'],['Review','1'],['Unknown','3']]){
+  assert.equal(f.get('offlineReport'+id).textContent,value);
+ }
+ assert.equal(f.get('offlineReportInput').value,'');
+ assert.equal(f.get('offlineReportResult').hidden,false);
+ assert.equal(f.get('offlineReportRun').disabled,false);
+ f.get('offlineReportClear').onclick();
+ assert.equal(f.get('offlineReportResult').hidden,true);
+ assert.equal(f.get('offlineReportStatus').textContent,'');
+});
+
+test('offline report displays document rejection separately',async()=>{
+ const f=reportFixture({ok:true,json:async()=>({invalid:1,basic_structure:0,needs_review:0,unknown_protocol:0})});
+ f.get('offlineReportInput').value='invalid synthetic text';
+ await f.submit();
+ assert.match(f.get('offlineReportStatus').textContent,/Document rejected/);
+ assert.equal(f.get('offlineReportInvalid').textContent,'1');
+});
+
+test('offline report handles HTTP failure and malformed report',async()=>{
+ for(const response of [{ok:false,status:403},{ok:true,json:async()=>({invalid:-1})}]){
+  const f=reportFixture(response);
+  f.get('offlineReportInput').value='synthetic input';
+  await f.submit();
+  assert.equal(f.get('offlineReportInput').value,'synthetic input');
+  assert.equal(f.get('offlineReportResult').hidden,true);
+  assert.match(f.get('offlineReportStatus').textContent,/HTTP 403|Invalid report response/);
+  assert.equal(f.get('offlineReportRun').disabled,false);
+  assert.equal(f.get('offlineReportInput').disabled,false);
+ }
+});
+
+test('offline report rejects oversized UTF-8 input before request',async()=>{
+ const f=reportFixture(null);
+ f.get('offlineReportInput').value='é'.repeat(1048577);
+ await f.submit();
+ assert.equal(f.calls.length,0);
+ assert.match(f.get('offlineReportStatus').textContent,/2 MiB/);
+ assert.equal(f.get('offlineReportResult').hidden,true);
+});
