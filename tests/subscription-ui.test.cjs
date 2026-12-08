@@ -1,0 +1,93 @@
+// Run with: node --test tests/subscription-ui.test.cjs
+// Minimal DOM fixture; no external requests or real credentials.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname,'../cmd/helper/main.go'),'utf8');
+const start = source.indexOf('const metadataRows=');
+const end = source.indexOf('const logEntries',start);
+assert.ok(start >= 0 && end > start);
+const script = source.slice(start,end);
+
+function fixture() {
+ const ids = new Map();
+ class Element {
+  constructor(tag='div'){this.tag=tag;this.children=[];this.style={};this.value='';this.hidden=false;this.disabled=false;this.textContent='';}
+  append(...children){for(const child of children){child.parent=this;this.children.push(child)}}
+  appendChild(child){this.append(child);return child}
+  replaceChildren(){this.children=[]}
+  remove(){this.parent.children=this.parent.children.filter(c=>c!==this)}
+  setAttribute(){}
+  focus(){}
+  reset(){ids.get('subscriptionEditName').value='';ids.get('subscriptionEditURL').value=''}
+  reportValidity(){return !this.required||!!this.value}
+  querySelectorAll(tag){return this.children.flatMap(c=>[...(c.tag===tag?[c]:[]),...c.querySelectorAll(tag)])}
+ }
+ const document={
+  getElementById(id){if(!ids.has(id))ids.set(id,new Element());return ids.get(id)},
+  createElement(tag){return new Element(tag)},
+  querySelectorAll(){return []}
+ };
+ const calls=[];
+ const records=new Map([['Existing','https://example.invalid/old']]);
+ let confirmed=true,fail=false;
+ const fetch=async (url,options)=>{
+  assert.equal(url,'/api/subscription-metadata');
+  const method=options.method;
+  const body=options.body?JSON.parse(options.body):undefined;
+  calls.push({method,body});
+  if(fail)return {ok:false,status:400};
+  if(method==='POST'||method==='PUT'){
+   assert.equal(options.headers['X-Helper-Metadata'],'1');
+   assert.equal(options.headers['Content-Type'],'application/json');
+  }
+  if(method==='POST'){
+   if(body.action==='add')records.set(body.name,body.url);
+   if(body.action==='edit'){const old=records.get(body.previous_name);records.delete(body.previous_name);records.set(body.name,body.url||old)}
+   if(body.action==='delete')records.delete(body.previous_name);
+  }
+  if(method==='PUT'){records.clear();for(const item of body)records.set(item.name,item.url)}
+  return {ok:true,json:async()=>({ok:true,names:[...records.keys()]})};
+ };
+ const context=vm.createContext({document,fetch,confirm:()=>confirmed});
+ vm.runInContext(script,context);
+ const get=id=>document.getElementById(id);
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ return {get,calls,records,settle,setConfirm:v=>confirmed=v,setFail:v=>fail=v};
+}
+
+test('single add, edit without revealing URL, delete confirmation and persistence requests',async()=>{
+ const f=fixture();await f.settle();
+ const list=f.get('subscriptionNames');
+ assert.equal(list.children[0].textContent,'Existing');
+ const draft=f.get('subscriptionDraftRows').children[0];
+ assert.equal(draft.children[1].type,'password');
+ draft.children[0].value='Second';draft.children[1].value='https://example.invalid/new';
+ f.get('subscriptionAddSingle').onclick();await f.settle();
+ assert.equal(f.records.size,2);
+ assert.equal(f.get('subscriptionDraftRows').children[0].children[1].value,'');
+ list.children[0].children[0].onclick();
+ assert.equal(f.get('subscriptionEditURL').value,'');
+ f.get('subscriptionEditName').value='Renamed';
+ f.get('subscriptionEditForm').onsubmit({preventDefault(){}});await f.settle();
+ assert.equal(f.records.get('Renamed'),'https://example.invalid/old');
+ const row=list.children.find(x=>x.textContent==='Renamed');
+ f.setConfirm(false);row.children[1].onclick();await f.settle();
+ assert.ok(f.records.has('Renamed'));
+ f.setConfirm(true);row.children[1].onclick();await f.settle();
+ assert.equal(f.records.has('Renamed'),false);
+ assert.equal(f.records.size,1);
+});
+
+test('failed save retains draft and displays error',async()=>{
+ const f=fixture();await f.settle();
+ const draft=f.get('subscriptionDraftRows').children[0];
+ draft.children[0].value='Rejected';draft.children[1].value='https://example.invalid/rejected';
+ f.setFail(true);f.get('subscriptionAddSingle').onclick();await f.settle();
+ assert.match(f.get('subscriptionMetadataStatus').textContent,/HTTP 400/);
+ assert.equal(draft.children[0].value,'Rejected');
+ assert.equal(f.records.size,1);
+});
