@@ -1,0 +1,39 @@
+name: RND resource benchmark
+on:
+  push:
+    branches: ['rnd/universal-proxy-v2']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/rnd/universal-proxy-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Native offline benchmark
+        run: |
+          go version
+          lscpu
+          go test -run '^$' -bench . -benchmem -benchtime=200ms -count=3 ./internal/controlplane ./internal/coreadapter ./internal/subscription
+      - name: ARMv7 binary storage
+        run: |
+          mkdir -p /tmp/rnd-size
+          GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -o /tmp/rnd-size/helper-debug ./cmd/helper
+          GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/rnd-size/helper-stripped ./cmd/helper
+          stat -c '%n %s bytes' /tmp/rnd-size/*
+      - name: ARMv7 emulated offline benchmark
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+          for pkg in controlplane coreadapter subscription; do
+            GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go test -c -o "/tmp/rnd-size/$pkg.test" "./internal/$pkg"
+            /usr/bin/time -v qemu-arm -cpu cortex-a15 "/tmp/rnd-size/$pkg.test" -test.run '^$' -test.bench . -test.benchmem -test.benchtime=200ms -test.count=3
+          done
