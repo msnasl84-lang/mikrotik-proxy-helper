@@ -51,3 +51,25 @@ This document does not authorize a deployment or certify a release.
 - No new archive, archive checksum, image inspection result or real browser acceptance evidence exists for this revision yet.
 
 Preflight conclusion: source-level checks passed; archive and runtime acceptance remain open. No deployment or build is authorized by this review.
+
+
+## Stage 1.38 — local-only preview acceptance matrix
+
+All checks require recorded evidence. Pending is not a pass.
+
+| ID | Acceptance criterion | Required evidence | Status |
+| --- | --- | --- | --- |
+| A01 | Application source version 0.3.0-dev.12 | Exact application revision and successful CI | PASS for application revision 05f4166f156bbe001e4ddf93f532ddac74e5abf7 |
+| A02 | Archive provenance | Artifact source revision matches reviewed source | Pending |
+| A03 | Archive integrity | Independently verified SHA-256 | Pending |
+| A04 | Target architecture | Explicit ARMv7 evidence, not only linux/arm | Pending |
+| A05 | Runtime permissions | Non-root identity and writable isolated test data directory | Pending |
+| A06 | Local page authentication | Authorized and unauthorized browser checks | Pending |
+| A07 | Local subscription metadata | Synthetic add/edit/delete and reload checks | Pending |
+| A08 | Offline report | Synthetic content and expected aggregate counts | Pending |
+| A09 | Manual notes | Synthetic name/description save and reload | Pending |
+| A10 | Persistence and rejection | Prior data preserved on invalid local input | Pending |
+| A11 | Isolation | Evidence that the test environment has no external network access | Pending |
+| A12 | Reproducibility | Recorded immutable dependency identities | Pending |
+
+Acceptance is limited to descriptive metadata and offline reporting. Do not use production credentials, provider links, operational configurations or live router changes. A failed or missing mandatory check leaves the preview unaccepted. This matrix is a documentation-only review and does not create, run or deploy an archive.
