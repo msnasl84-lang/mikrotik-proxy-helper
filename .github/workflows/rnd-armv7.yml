@@ -27,7 +27,7 @@ jobs:
       - run: |
           mkdir -p /tmp/rnd-arm
           go build -trimpath -o /tmp/rnd-arm/helper ./cmd/helper
-          for pkg in controlplane coreadapter subscription dnsengine healthmonitor; do
+          for pkg in controlplane coreadapter subscription dnsengine healthmonitor subscriptionstore manualprofile; do
             go test -c -o "/tmp/rnd-arm/$pkg.test" "./internal/$pkg"
           done
           file /tmp/rnd-arm/*
@@ -38,6 +38,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-user
-          for pkg in controlplane coreadapter subscription dnsengine healthmonitor; do
+          for pkg in controlplane coreadapter subscription dnsengine healthmonitor subscriptionstore manualprofile; do
             qemu-arm -cpu cortex-a15 "/tmp/rnd-arm/$pkg.test" -test.v
           done
