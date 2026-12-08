@@ -1,0 +1,40 @@
+name: RND experimental ARMv7 container
+on:
+  push:
+    branches: ['rnd/universal-proxy-v2']
+    paths: ['.github/workflows/rnd-container-artifact.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/rnd/universal-proxy-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test ./...
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build downloadable ARMv7 archive
+        run: |
+          mkdir -p dist
+          docker buildx build --platform linux/arm/v7 --tag helper-rnd:armv7 --output type=docker,dest=dist/helper-rnd-armv7.tar .
+          docker load -i dist/helper-rnd-armv7.tar
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' helper-rnd:armv7)" = linux/arm
+          docker image inspect helper-rnd:armv7 > dist/image-inspect.json
+          printf '%s\n' "$GITHUB_SHA" > dist/source-commit.txt
+          cd dist
+          sha256sum helper-rnd-armv7.tar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helper-rnd-armv7
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
