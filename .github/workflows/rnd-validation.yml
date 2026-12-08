@@ -19,5 +19,5 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: go test -count=1 -v ./...
-      - run: go test -race -count=1 ./internal/controlplane ./internal/coreadapter ./internal/subscription
+      - run: go test -race -count=1 ./internal/controlplane ./internal/coreadapter ./internal/subscription ./internal/dnsengine
       - run: go vet ./...
