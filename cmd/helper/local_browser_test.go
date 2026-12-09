@@ -48,6 +48,24 @@ const origin = process.argv[1];
 (async()=>{
  const browser = await chromium.launch({headless:true});
  try {
+  // Separate request contexts do not inherit the authenticated page session.
+  for (const credentials of [undefined,{username:'test',password:'incorrect-test-password'},{username:'wrong-test-user',password:'synthetic-password'}]) {
+   const probe = await browser.newContext({httpCredentials:credentials,serviceWorkers:'block'});
+   try {
+    for (const route of ['/','/api/subscription-metadata','/api/manual-profile-notes']) {
+     const response = await probe.request.get(origin+route,{maxRedirects:0});
+     assert.equal(response.status(),401,route);
+     assert.match(response.headers()['www-authenticate'],/^Basic /);
+    }
+    for (const route of ['/api/subscription-metadata','/api/manual-profile-notes']) {
+     const response = await probe.request.put(origin+route,{headers:{'Content-Type':'application/json','X-Helper-Metadata':'1'},data:[]});
+     assert.equal(response.status(),401,route);
+    }
+    const report = await probe.request.post(origin+'/api/subscription-report',{headers:{'Content-Type':'text/plain','X-Helper-Metadata':'1'},data:'synthetic invalid sample'});
+    assert.equal(report.status(),401);
+   } finally { await probe.close(); }
+  }
+  console.log('Unauthenticated and incorrect credential requests rejected');
   const context = await browser.newContext({
    httpCredentials:{username:'test',password:'synthetic-password'},
    serviceWorkers:'block'
@@ -79,6 +97,8 @@ const origin = process.argv[1];
   await duplicate.locator('textarea').fill('Duplicate');
   await page.locator('#manualNotesSave').click();
   await page.waitForFunction(()=>document.querySelector('#manualNotesStatus').textContent==='Invalid or duplicate note');
+  const missingHeader = await page.evaluate(async()=> (await fetch('/api/manual-profile-notes',{method:'PUT',headers:{'Content-Type':'application/json'},body:'[]'})).status);
+  assert.equal(missingHeader,415);
   const persisted = await page.evaluate(async()=> (await fetch('/api/manual-profile-notes')).json());
   assert.deepEqual(persisted.records,[{name:'Browser sample',description:'Synthetic description'}]);
   await duplicate.locator('input').fill('Other sample');
@@ -124,6 +144,8 @@ const origin = process.argv[1];
   await page.locator('#subscriptionAddSingle').click();
   assert.equal((await duplicateResponse).status(),400);
   await page.waitForFunction(()=>document.querySelector('#subscriptionMetadataStatus').textContent.includes('HTTP 400'));
+  const rejectedMutation = await page.evaluate(async()=> (await fetch('/api/subscription-metadata',{method:'PUT',headers:{'Content-Type':'application/json'},body:'[]'})).status);
+  assert.equal(rejectedMutation,415);
   const namesAfterRejection = await page.evaluate(async()=> (await fetch('/api/subscription-metadata')).json());
   assert.deepEqual(namesAfterRejection.names,['Renamed metadata']);
   await page.reload();
