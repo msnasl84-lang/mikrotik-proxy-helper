@@ -73,3 +73,37 @@ All checks require recorded evidence. Pending is not a pass.
 | A12 | Reproducibility | Recorded immutable dependency identities | Pending |
 
 Acceptance is limited to descriptive metadata and offline reporting. Do not use production credentials, provider links, operational configurations or live router changes. A failed or missing mandatory check leaves the preview unaccepted. This matrix is a documentation-only review and does not create, run or deploy an archive.
+
+
+## Stage 1.78 — consolidated local preview acceptance
+
+Reviewed application source: 6fbbaad670940a19cddef3e90013f9ae98d86472, version 0.3.0-dev.12.
+The following status supersedes earlier source-level findings; historical matrices above remain unchanged.
+
+### Verified evidence
+
+- [Native validation and race detection](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48268097248): success, including storage integrity, bounded reads, local HTTP contracts and race checks.
+- [ARMv7 build and QEMU tests](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48268097184): success, including explicit GOARM=7 checks and local backend tests.
+- [Chromium local browser tests](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48268097147): success, 1.24 seconds for TestLocalMetadataBrowser; authentication, scope labels, local CRUD, rejection and persistence verified.
+- [Resource benchmark](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48268097187): success; this does not establish a hardware resource budget.
+
+| ID | Current acceptance status | Evidence or remaining gap |
+| --- | --- | --- |
+| A01 | PASS (source) | Exact reviewed revision, four successful workflows |
+| A02 | Pending | No new reviewed archive provenance |
+| A03 | Pending | No independently verified checksum for a new archive |
+| A04 | Partial | ELF32 ARM and GOARM=7 source build and QEMU tests; archive architecture not verified |
+| A05 | Pending | 0600 file permission tests pass; non-root container data-directory access unverified |
+| A06 | Partial | HTTP fail-closed and Chromium authorization checks; packaged runtime not tested |
+| A07 | Partial | Local synthetic subscription CRUD and reload pass; packaged runtime not tested |
+| A08 | Partial | Offline parser report tests pass; packaged runtime not tested |
+| A09 | Partial | Descriptive notes lifecycle passes; packaged runtime not tested |
+| A10 | Partial | Rejection, atomic persistence, encoding, size limits and concurrent storage tests pass; packaged runtime not tested |
+| A11 | Pending | Browser request interception is not OS network isolation evidence |
+| A12 | Pending | Immutable build dependency identities and reproducibility not established |
+
+### Decision
+
+Source-level local preview validation is accepted within the tested scope. Release acceptance is not granted: 1 criterion passes, 6 are partial, and 5 are pending. Local subscription records are not operational subscription inputs; manual notes are not executable profiles. No claim of operational integration, complete network isolation, crash durability, hardware performance or production readiness is made.
+
+Close the source-level local validation work package. Remaining archive and runtime acceptance gates stay open. Proceed to non-operational module contract review with synthetic evidence, rather than repeating local storage validation without a new finding. This documentation change does not build an archive, deploy software, or alter the main branch or router.
