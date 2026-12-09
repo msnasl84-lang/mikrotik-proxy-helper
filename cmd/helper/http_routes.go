@@ -33,7 +33,11 @@ func (app *App) registerLocalRoutes(mux *http.ServeMux) {
 
 func (a *App) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if a.cfg.AuthPassword != "" {
+		if a.cfg.AuthPassword == "" || a.cfg.AuthUser == "" {
+			http.Error(w, "authentication not configured", http.StatusForbidden)
+			return
+		}
+		{
 			user, password, ok := r.BasicAuth()
 			userOK := subtle.ConstantTimeCompare([]byte(user), []byte(a.cfg.AuthUser)) == 1
 			passwordOK := subtle.ConstantTimeCompare([]byte(password), []byte(a.cfg.AuthPassword)) == 1
