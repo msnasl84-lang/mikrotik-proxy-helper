@@ -27,10 +27,7 @@ func TestLocalMetadataBrowser(t *testing.T) {
   manualProfiles: manualprofile.New(filepath.Join(dir,"notes.json")),
  }
  mux := http.NewServeMux()
- mux.HandleFunc("/", app.auth(app.handleIndex))
- mux.HandleFunc("/api/subscription-metadata", app.auth(app.handleSubscriptionMetadata))
- mux.HandleFunc("/api/subscription-report", app.auth(app.handleSubscriptionReport))
- mux.HandleFunc("/api/manual-profile-notes", app.auth(app.handleManualProfileNotes))
+ app.registerLocalRoutes(mux)
  server := httptest.NewServer(mux)
  defer server.Close()
  ctx,cancel := context.WithTimeout(context.Background(),90*time.Second)
