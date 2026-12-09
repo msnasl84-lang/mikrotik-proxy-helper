@@ -191,12 +191,9 @@ func run() error {
 	go app.healthLoop(ctx)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", app.auth(app.handleIndex))
+	app.registerLocalRoutes(mux)
 	mux.HandleFunc("/api/status", app.auth(app.handleStatus))
 	mux.HandleFunc("/api/refresh", app.auth(app.handleRefresh))
-	mux.HandleFunc("/api/subscription-metadata", app.auth(app.handleSubscriptionMetadata))
-	mux.HandleFunc("/api/subscription-report", app.auth(app.handleSubscriptionReport))
-	mux.HandleFunc("/api/manual-profile-notes", app.auth(app.handleManualProfileNotes))
 	mux.HandleFunc("/api/select", app.auth(app.handleSelect))
 	mux.HandleFunc("/api/activate", app.auth(app.handleActivate))
 	mux.HandleFunc("/api/mode", app.auth(app.handleMode))
@@ -247,6 +244,14 @@ func acquireInstanceLock(path string) (*os.File, error) {
 		_, _ = f.WriteString(strconv.Itoa(os.Getpid()) + "\n")
 	}
 	return f, nil
+}
+
+// registerLocalRoutes serves the page and local metadata APIs without starting operational services.
+func (app *App) registerLocalRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/", app.auth(app.handleIndex))
+	mux.HandleFunc("/api/subscription-metadata", app.auth(app.handleSubscriptionMetadata))
+	mux.HandleFunc("/api/subscription-report", app.auth(app.handleSubscriptionReport))
+	mux.HandleFunc("/api/manual-profile-notes", app.auth(app.handleManualProfileNotes))
 }
 
 func (a *App) auth(next http.HandlerFunc) http.HandlerFunc {
