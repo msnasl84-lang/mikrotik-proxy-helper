@@ -51,6 +51,7 @@ func (s *Store) Load()([]Record,error){
  b,err:=io.ReadAll(io.LimitReader(f,MaxBytes+1))
  if err!=nil{return nil,err}
  if len(b)>MaxBytes{return nil,errors.New("record file too large")}
+ if !utf8.Valid(b){return nil,errors.New("invalid record file")}
  var records []Record
  if err:=json.Unmarshal(b,&records);err!=nil||records==nil{return nil,errors.New("invalid record file")}
  if err:=validate(records);err!=nil{return nil,err}

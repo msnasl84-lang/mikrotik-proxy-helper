@@ -5,11 +5,16 @@ package subscriptionstore
 import (
  "encoding/json"
  "errors"
+ "io"
  "os"
  "path/filepath"
  "strings"
  "sync"
+ "unicode/utf8"
 )
+
+const MaxRecords = 64
+const MaxBytes = 262144
 
 type Entry struct {
  Name string `json:"name"`
@@ -30,13 +35,32 @@ func (s *Store) Load() ([]Entry,error) {
 }
 
 func (s *Store) loadLocked() ([]Entry,error) {
- b,err:=os.ReadFile(s.path)
+ f,err:=os.Open(s.path)
  if errors.Is(err,os.ErrNotExist) { return []Entry{},nil }
  if err!=nil { return nil,err }
- if len(b)>262144 { return nil,errors.New("metadata exceeds size limit") }
+ defer f.Close()
+ b,err:=io.ReadAll(io.LimitReader(f,MaxBytes+1))
+ if err!=nil { return nil,err }
+ if len(b)>MaxBytes { return nil,errors.New("metadata exceeds size limit") }
+ if !utf8.Valid(b) { return nil,errors.New("invalid stored metadata") }
  var entries []Entry
- if err=json.Unmarshal(b,&entries);err!=nil { return nil,errors.New("invalid stored metadata") }
+ if err=json.Unmarshal(b,&entries);err!=nil||entries==nil { return nil,errors.New("invalid stored metadata") }
+ if err:=validateEntries(entries);err!=nil { return nil,err }
  return entries,nil
+}
+
+func validateEntries(entries []Entry) error {
+ if len(entries)>MaxRecords { return errors.New("too many entries") }
+ names:=make(map[string]bool)
+ for _,e:=range entries {
+  name:=strings.TrimSpace(e.Name)
+  if name==""||len(e.Name)>128||!utf8.ValidString(e.Name)||!utf8.ValidString(e.URL)||len(e.URL)>4096||strings.TrimSpace(e.URL)=="" { return errors.New("invalid metadata") }
+  if err:=ValidateURL(e.URL);err!=nil { return err }
+  key:=strings.ToLower(name)
+  if names[key] { return errors.New("duplicate name") }
+  names[key]=true
+ }
+ return nil
 }
 
 func (s *Store) Save(entries []Entry) error {
@@ -46,19 +70,11 @@ func (s *Store) Save(entries []Entry) error {
 }
 
 func (s *Store) saveLocked(entries []Entry) error {
- if len(entries)>64 { return errors.New("too many entries") }
- names:=make(map[string]bool)
- for _,e:=range entries {
-  name:=strings.TrimSpace(e.Name)
-  if name==""||len(name)>128||len(e.URL)>4096||strings.TrimSpace(e.URL)=="" { return errors.New("invalid metadata") }
-  if err:=ValidateURL(e.URL);err!=nil { return err }
-  key:=strings.ToLower(name)
-  if names[key] { return errors.New("duplicate name") }
-  names[key]=true
- }
+ if entries==nil { entries=[]Entry{} }
+ if err:=validateEntries(entries);err!=nil { return err }
  b,err:=json.Marshal(entries)
  if err!=nil { return err }
- if len(b)>262144 { return errors.New("metadata exceeds size limit") }
+ if len(b)>MaxBytes { return errors.New("metadata exceeds size limit") }
  f,err:=os.CreateTemp(filepath.Dir(s.path),".subscriptions-*")
  if err!=nil { return err }
  defer os.Remove(f.Name())
