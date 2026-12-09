@@ -32,6 +32,13 @@ jobs:
           done
           file /tmp/rnd-arm/*
           readelf -h /tmp/rnd-arm/helper
+          readelf -A /tmp/rnd-arm/helper
+          readelf -h /tmp/rnd-arm/helper | grep -E 'Class:.*ELF32'
+          readelf -h /tmp/rnd-arm/helper | grep -E 'Machine:.*ARM'
+          go version -m /tmp/rnd-arm/helper | tee /tmp/rnd-arm/helper-build-info.txt
+          grep -E 'GOARCH=arm$' /tmp/rnd-arm/helper-build-info.txt
+          grep -E 'GOARM=7(,hardfloat)?$' /tmp/rnd-arm/helper-build-info.txt
+          go test -c -o /tmp/rnd-arm/helper-local.test ./cmd/helper
           sha256sum /tmp/rnd-arm/*
           du -h /tmp/rnd-arm/*
       - name: Execute ARMv7 tests under emulation
@@ -41,3 +48,4 @@ jobs:
           for pkg in controlplane coreadapter subscription dnsengine healthmonitor subscriptionstore manualprofile; do
             qemu-arm -cpu cortex-a15 "/tmp/rnd-arm/$pkg.test" -test.v
           done
+          qemu-arm -cpu cortex-a15 /tmp/rnd-arm/helper-local.test -test.v -test.run '^(TestLoadConfigLocalSettings|TestLoadConfigLocalDefaults|TestPositiveEnvironmentInteger|TestLocalStatePersistence|TestLocalStateRejectsMalformedJSON|TestLocalStateRejectsPartialDecode|TestLocalStateFailedSavePreservesTimestamp|TestAtomicJSONPreservesExistingFileOnMarshalFailure|TestHTTPRoutesDenyUnauthorizedRequests|TestAuthenticationDelegatesAuthorizedRequest|TestLocalMetadataContracts)$'
