@@ -35,9 +35,15 @@ jobs:
           go test -c -o "$work/local.test" ./cmd/helper
           host_ns=$(readlink /proc/self/ns/net)
           sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env RND_REQUIRE_NONROOT=1 bash -eu -c '
+            echo "Checking namespace identity and unprivileged UID"
             test "$(readlink /proc/self/ns/net)" != "$1"
             test "$(id -u)" != 0
-            test "$(ls /sys/class/net | sort)" = lo
+            ip -o link show
+            ip -o link show | awk -F": " "{print \$2}" | grep -qx lo
+            test "$(ip -o link show | wc -l)" -eq 1
+            echo "Checking route tables"
+            ip route show
+            ip -6 route show
             test -z "$(ip route show)"
             test -z "$(ip -6 route show)"
             echo "Separate network namespace, loopback only, no IPv4 or IPv6 routes"
