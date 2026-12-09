@@ -30,3 +30,9 @@ References: rnd-consolidated-review.md, rnd-local-metadata-preview.md, rnd-modul
 At revision 75636f1c014f4f9c98e1e4c8abde5b456c9d49bb, CI run 48272390088 verified mandatory non-root local acceptance and the dedicated in-memory test inside a separate network namespace with UID 1001, only down loopback, and no IPv4 or IPv6 main routes. ARMv7 and benchmark workflows also passed. See the stage 1.86 matrix in rnd-local-metadata-preview.md.
 
 Release matrix supersedes the earlier count: 1 pass, 8 partial, 3 pending. A05 and A11 now have local harness evidence, not packaged runtime evidence. No new archive or hardware acceptance. The local harness work package is complete within its narrow scope. Next: review remaining artifact provenance and dependency identity evidence without building or deploying an operational artifact. Final product remains unaccepted.
+
+## Stage 1.94 — provenance structural validation closure
+
+At revision b7dea50a3fff6a0a43121f488ec53123325bb53a, native CI 48276533473 passed all 38 defined structural provenance scenarios. ARMv7 and benchmark workflows also succeeded. See rnd-artifact-provenance-review.md for limitations and evidence boundaries.
+
+The release matrix remains 1 pass, 8 partial, 3 pending. No acceptance criterion advances solely on synthetic structural checks. The local preview and independent module evidence remain limited to their previously tested scopes. The structural provenance work package is closed. Next: consolidate the remaining release evidence requirements into a single decision checklist, separating required evidence from unavailable evidence. No operational artifact, runtime integration or hardware acceptance is established.
