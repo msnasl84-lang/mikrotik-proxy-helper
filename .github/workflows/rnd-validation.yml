@@ -27,6 +27,22 @@ jobs:
         env:
           RND_REQUIRE_NONROOT: '1'
         run: go test -count=1 -v -run '^TestLocalPreviewAcceptance$' ./cmd/helper
+      - name: Local acceptance in empty network namespace
+        run: |
+          set -eu
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          go test -c -o "$work/local.test" ./cmd/helper
+          host_ns=$(readlink /proc/self/ns/net)
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env RND_REQUIRE_NONROOT=1 bash -eu -c '
+            test "$(readlink /proc/self/ns/net)" != "$1"
+            test "$(id -u)" != 0
+            test "$(ls /sys/class/net | sort)" = lo
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            echo "Separate network namespace, loopback only, no IPv4 or IPv6 routes"
+            exec "$2" -test.v -test.run "^TestLocalPreviewAcceptance$"
+          ' bash "$host_ns" "$work/local.test"
       - run: go test -race -count=1 ./internal/controlplane ./internal/coreadapter ./internal/subscription ./internal/dnsengine ./internal/healthmonitor
       - run: go test -race -count=1 ./internal/subscriptionstore ./internal/manualprofile ./cmd/helper
       - run: go vet ./...
