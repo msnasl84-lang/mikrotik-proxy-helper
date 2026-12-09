@@ -107,3 +107,28 @@ The following status supersedes earlier source-level findings; historical matric
 Source-level local preview validation is accepted within the tested scope. Release acceptance is not granted: 1 criterion passes, 6 are partial, and 5 are pending. Local subscription records are not operational subscription inputs; manual notes are not executable profiles. No claim of operational integration, complete network isolation, crash durability, hardware performance or production readiness is made.
 
 Close the source-level local validation work package. Remaining archive and runtime acceptance gates stay open. Proceed to non-operational module contract review with synthetic evidence, rather than repeating local storage validation without a new finding. This documentation change does not build an archive, deploy software, or alter the main branch or router.
+
+## Stage 1.86 — acceptance evidence consolidation
+
+Reviewed revision: 75636f1c014f4f9c98e1e4c8abde5b456c9d49bb (0.3.0-dev.12).
+
+- [Isolated validation](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48272390088), job 148193293676: success. Mandatory non-root test and separate Linux network namespace test passed. Effective UID 1001, only loopback interface (DOWN), empty IPv4 and IPv6 main route tables. In-memory HTTP and private temporary storage checks passed. Race checks and go vet also passed.
+- [ARMv7](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48272389975) and [benchmark](https://github.com/msnasl84-lang/mikrotik-proxy-helper/actions/runs/48272389952): success.
+- Prior Chromium evidence remains tied to the application baseline in stage 1.78; no new browser run is claimed for this workflow-only change.
+
+| ID | Status | Evidence boundary |
+| --- | --- | --- |
+| A01 | PASS (source) | Reviewed source and CI evidence |
+| A02 | Pending | New archive provenance |
+| A03 | Pending | Independent archive checksum |
+| A04 | Partial | ARMv7 binary evidence, not packaged architecture |
+| A05 | Partial | Non-root temporary directory access and 0600 files verified; mounted container storage not verified |
+| A06 | Partial | Source HTTP and browser tests; packaged behavior unverified |
+| A07 | Partial | Source local records tests; packaged behavior unverified |
+| A08 | Partial | Source offline parser tests; packaged behavior unverified |
+| A09 | Partial | Source descriptive notes tests; packaged behavior unverified |
+| A10 | Partial | Source persistence tests; packaged behavior unverified |
+| A11 | Partial | Network namespace isolation verified for dedicated in-memory local acceptance test only; full packaged runtime unverified |
+| A12 | Pending | Immutable dependency identities and reproducibility |
+
+Release status: 1 pass, 8 partial, 3 pending. A05 and A11 advance from pending to partial; no packaged acceptance is granted. No external network access test of full Helper, container, browser or RB4011 is established by this evidence. Network namespace isolation is not a complete filesystem or process sandbox. Close the local harness evidence work package; remaining release gates stay open.

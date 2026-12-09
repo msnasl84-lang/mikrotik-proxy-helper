@@ -24,3 +24,9 @@ The release matrix remains 1 passed, 6 partial, 5 pending, as documented in rnd-
 Close the review phase. Prioritize a genuinely isolated local-preview acceptance harness and artifact-independent evidence of its permissions and isolation before considering packaged acceptance. Do not repeat source-level checks without a new finding. No live router changes, operational integration, archive creation or deployment are performed or authorized by this review.
 
 References: rnd-consolidated-review.md, rnd-local-metadata-preview.md, rnd-module-contract-review.md.
+
+## Stage 1.86 — local harness evidence
+
+At revision 75636f1c014f4f9c98e1e4c8abde5b456c9d49bb, CI run 48272390088 verified mandatory non-root local acceptance and the dedicated in-memory test inside a separate network namespace with UID 1001, only down loopback, and no IPv4 or IPv6 main routes. ARMv7 and benchmark workflows also passed. See the stage 1.86 matrix in rnd-local-metadata-preview.md.
+
+Release matrix supersedes the earlier count: 1 pass, 8 partial, 3 pending. A05 and A11 now have local harness evidence, not packaged runtime evidence. No new archive or hardware acceptance. The local harness work package is complete within its narrow scope. Next: review remaining artifact provenance and dependency identity evidence without building or deploying an operational artifact. Final product remains unaccepted.
