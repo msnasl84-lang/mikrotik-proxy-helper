@@ -75,6 +75,13 @@ const origin = process.argv[1];
   page.on('dialog', d=>d.accept());
   const response = await page.goto(origin);
   assert.equal(response.status(),200);
+  assert.match(await page.locator('#previewScope').textContent(),/not integrated/);
+  for (const heading of ['Local Subscription Records','Offline Parser Report','Manual Profile Notes (descriptive only)','Existing Operational Profiles']) {
+   assert.equal(await page.getByRole('heading',{name:heading,exact:true}).count(),1,heading);
+  }
+  assert.equal(await page.getByText('Basic Structure (not validated)',{exact:true}).count(),1);
+  assert.match(await page.locator('#subscriptionNames').locator('..').textContent(),/not encrypted at rest/);
+  console.log('Preview scope and local versus operational labels verified');
   await page.locator('#manualNotesAdd').click();
   const row = page.locator('#manualNotesRows > div').last();
   await row.locator('input').fill('Browser sample');
