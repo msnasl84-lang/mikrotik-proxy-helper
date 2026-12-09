@@ -18,8 +18,7 @@ func TestSubscriptionPageAndMetadataLifecycle(t *testing.T) {
  newHandler := func() http.Handler {
   app := &App{cfg: Config{AuthUser:"test", AuthPassword:"synthetic-password"}, subscriptions:subscriptionstore.New(path)}
   mux := http.NewServeMux()
-  mux.HandleFunc("/",app.auth(app.handleIndex))
-  mux.HandleFunc("/api/subscription-metadata",app.auth(app.handleSubscriptionMetadata))
+  app.registerLocalRoutes(mux)
   return mux
  }
  handler := newHandler()
@@ -32,6 +31,10 @@ func TestSubscriptionPageAndMetadataLifecycle(t *testing.T) {
   return w
  }
  if w:=call("GET","/","",false);w.Code!=401 { t.Fatal("page must require login",w.Code) }
+ // The shared local registrar must not expose operational API handlers.
+ for _,route:=range []string{"/api/status","/api/refresh","/api/select","/api/activate","/api/mode","/api/health","/api/tests","/api/events"} {
+  if w:=call("GET",route,"",true);w.Code!=404 { t.Fatalf("unexpected local route %s: %d",route,w.Code) }
+ }
  w:=call("GET","/","",true)
  if w.Code!=200 { t.Fatal("page unavailable",w.Code) }
  html:=w.Body.String()
