@@ -23,6 +23,15 @@ jobs:
           node-version: '22'
       - run: node --test tests/subscription-ui.test.cjs
       - run: go test -count=1 -v ./...
+      - name: Require non-root local preview acceptance
+        env:
+          RND_REQUIRE_NONROOT: '1'
+        run: go test -count=1 -v -run '^TestLocalPreviewAcceptance      - run: go test -race -count=1 ./internal/controlplane ./internal/coreadapter ./internal/subscription ./internal/dnsengine ./internal/healthmonitor
+      - run: go test -race -count=1 ./internal/subscriptionstore ./internal/manualprofile ./cmd/helper
+      - run: go vet ./...
+      - run: go test -count=20 -run TestIntegratedDNSLifecycle ./internal/dnsengine
+      - run: go test -run '^$' -fuzz '^FuzzResponseIntegrity$' -fuzztime=30s -parallel=2 ./internal/dnsengine
+ ./cmd/helper
       - run: go test -race -count=1 ./internal/controlplane ./internal/coreadapter ./internal/subscription ./internal/dnsengine ./internal/healthmonitor
       - run: go test -race -count=1 ./internal/subscriptionstore ./internal/manualprofile ./cmd/helper
       - run: go vet ./...
